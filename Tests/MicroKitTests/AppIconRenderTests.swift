@@ -2,21 +2,8 @@ import SwiftUI
 import XCTest
 import MicroKit
 
-/// Renders the suite's app icons from the real kit views, so an icon is
-/// what the app shows: `KitGround` at rest behind `KitOrb`, in the app's hue,
-/// carrying the app's own mark. The one difference from the screen is size:
-/// the orb fills more of the square and the mark more of the orb.
-///
-/// Not a test of behaviour. It is skipped unless `ICON_OUT` names a folder,
-/// and it is run on the iOS simulator by `scripts/render-app-icons.sh`
-/// (system colours such as `.indigo` resolve differently on macOS).
-///
-/// The hue and mark of each row are copied from that app's `Kit.Identity`.
-/// Change them there first, then here.
-///
-/// Note: the marks are SF Symbols. Apple's licence does not allow SF Symbols
-/// in app icons. Using them here is the owner's decision (2026-11-17), and
-/// it is something to revisit before an App Store submission.
+/// Render original vector emblems inside the shared glowing disc. The SF
+/// Symbols used in controls never enter this rendering path.
 final class AppIconRenderTests: XCTestCase {
     private struct Icon {
         let file: String
@@ -26,21 +13,33 @@ final class AppIconRenderTests: XCTestCase {
     }
 
     private static let icons: [Icon] = [
-        Icon(file: "catch", identity: Kit.Identity(name: "Catch", hue: .indigo, mark: "waveform")),
-        Icon(file: "hold", identity: Kit.Identity(
-            name: "Hold", hue: Color(red: 0.545, green: 0.310, blue: 0.839), mark: "pin.fill")),
-        Icon(file: "ramp", identity: Kit.Identity(name: "Ramp", hue: .teal, mark: "airplane.arrival")),
-        Icon(file: "actual", identity: Kit.Identity(
-            name: "Actual", hue: Color(red: 0.72, green: 0.52, blue: 0.03), mark: "stopwatch.fill")),
-        Icon(file: "runway", identity: Kit.Identity(
-            name: "Runway", hue: Color(red: 0.25, green: 0.62, blue: 0.95), mark: "airplane.departure")),
-        Icon(file: "sweep", identity: Kit.Identity(
-            name: "Sweep", hue: Color(red: 0.15, green: 0.78, blue: 0.35), mark: "checkmark")),
-        Icon(file: "snap", identity: Kit.Identity(
-            name: "Snap", hue: Color(red: 0.40, green: 0.48, blue: 0.60), mark: "doc.viewfinder")),
+        Icon(file: "catch", identity: Kit.Identity(name: "Catch", hue: .indigo, mark: "")),
+        Icon(
+            file: "hold",
+            identity: Kit.Identity(
+                name: "Hold", hue: Color(red: 0.545, green: 0.310, blue: 0.839), mark: "")),
+        Icon(file: "ramp", identity: Kit.Identity(name: "Ramp", hue: .teal, mark: "")),
+        Icon(
+            file: "actual",
+            identity: Kit.Identity(
+                name: "Actual", hue: Color(red: 0.72, green: 0.52, blue: 0.03), mark: "")),
+        Icon(
+            file: "runway",
+            identity: Kit.Identity(
+                name: "Runway", hue: Color(red: 0.25, green: 0.62, blue: 0.95), mark: "")),
+        Icon(
+            file: "sweep",
+            identity: Kit.Identity(
+                name: "Sweep", hue: Color(red: 0.15, green: 0.78, blue: 0.35), mark: "")),
+        Icon(
+            file: "snap",
+            identity: Kit.Identity(
+                name: "Snap", hue: Color(red: 0.40, green: 0.48, blue: 0.60), mark: "")),
         // Faces has no KitGround: its screens sit on Theme.bg.
-        Icon(file: "faces", identity: Kit.Identity(
-            name: "Faces", hue: Color(red: 242 / 255, green: 86 / 255, blue: 156 / 255), mark: "face.smiling"),
+        Icon(
+            file: "faces",
+            identity: Kit.Identity(
+                name: "Faces", hue: Color(red: 242 / 255, green: 86 / 255, blue: 156 / 255), mark: ""),
              flatGround: Color(red: 13 / 255, green: 12 / 255, blue: 18 / 255)),
     ]
 
@@ -59,9 +58,19 @@ final class AppIconRenderTests: XCTestCase {
                 // top colour is translucent and shows it.
                 Color.black
                 if let flat = icon.flatGround { flat } else { KitGround(stage: .ready) }
-                // The app's own orb, with its mark enlarged (0.42 on screen) so it
-                // reads at home-screen size.
-                KitOrb(diameter: side * 0.74, breathes: false, markScale: 0.56)
+                let d = side * 0.74
+                let hue = icon.identity.hue
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [.white.opacity(0.48), hue, hue.opacity(0.50)],
+                            center: UnitPoint(x: 0.35, y: 0.3),
+                            startRadius: 0, endRadius: d * 0.75)
+                    )
+                    .shadow(color: hue.opacity(0.7), radius: d * 0.28)
+                    .frame(width: d, height: d)
+                KitEmblem(name: icon.file)
+                    .frame(width: d * 0.78, height: d * 0.78)
             }
             .frame(width: side, height: side)
             .kitIdentity(icon.identity)

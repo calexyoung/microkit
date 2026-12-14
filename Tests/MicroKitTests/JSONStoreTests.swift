@@ -21,6 +21,15 @@ final class JSONStoreTests: XCTestCase {
         var text: String
     }
 
+    func testFailureCanBeRetriedAfterDirectoryIsRestored() throws {
+        let store = JSONStore<String>(fileURL: fileURL)
+        try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+        XCTAssertFalse(store.save("example"))
+        try FileManager.default.removeItem(at: fileURL)
+        XCTAssertTrue(store.save("example"))
+        XCTAssertEqual(store.load(), "example")
+    }
+
     func testSaveThenLoadRoundTrips() {
         let store = JSONStore<Sample>(fileURL: fileURL)
         let value = Sample(id: UUID(), when: .now, text: "hello")

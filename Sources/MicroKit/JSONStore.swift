@@ -62,21 +62,33 @@ public struct JSONStore<Value: Codable>: Sendable {
     }
 
     /// Atomically replace the stored value.
-    public func save(_ value: Value) {
+    @discardableResult
+    public func save(_ value: Value) -> Bool {
         do {
             let data = try JSONCoders.encoder.encode(value)
             try data.write(to: fileURL, options: .atomic)
+            return true
         } catch {
             logger.error(
                 "Failed to persist \(fileURL.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
             )
+            return false
         }
     }
 
     /// Remove the stored file. Idempotent — clearing when nothing exists is a
     /// no-op, not an error.
-    public func clear() {
-        try? FileManager.default.removeItem(at: fileURL)
+    @discardableResult
+    public func clear() -> Bool {
+        do {
+            try FileManager.default.removeItem(at: fileURL)
+            return true
+        } catch CocoaError.fileNoSuchFile {
+            return true
+        } catch {
+            logger.error("Could not clear stored value: \(error.localizedDescription)")
+            return false
+        }
     }
 }
 

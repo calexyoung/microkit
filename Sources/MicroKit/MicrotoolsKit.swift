@@ -282,9 +282,17 @@ public struct KitOrb: View {
                     )
                 )
                 .shadow(color: identity.hue.opacity(0.7), radius: diameter * 0.28)
-            Image(systemName: identity.mark)
-                .font(.system(size: diameter * markScale, weight: .semibold))
-                .foregroundStyle(.white)
+            if ["catch", "hold", "ramp", "runway", "actual", "sweep", "snap", "faces"].contains(
+                identity.name.lowercased())
+            {
+                KitEmblem(name: identity.name.lowercased())
+                    .frame(width: diameter * markScale * 1.38, height: diameter * markScale * 1.38)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: identity.mark)
+                    .font(.system(size: diameter * markScale, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
         }
         .frame(width: diameter, height: diameter)
         .scaleEffect(isBreathing && inhale ? 1.06 : 1)
@@ -375,6 +383,8 @@ public struct KitMainButtonStyle: ButtonStyle {
         configuration.label
             .font(.title3.weight(.semibold))
             .foregroundStyle(Kit.Palette.ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.vertical, 15)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
@@ -457,7 +467,7 @@ public struct KitQuietRow<Content: View>: View {
 
     public var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 24) { content }
+            HStack(spacing: 24) { content }.fixedSize(horizontal: true, vertical: false)
             VStack(spacing: 0) { content }
         }
         .frame(maxWidth: .infinity)
@@ -613,5 +623,123 @@ public struct KitGear: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Settings")
+    }
+}
+
+/// Include only after a useful result. Each app has its own defaults domain.
+public struct KitShortcutTip: View {
+    @AppStorage("littlecatches.shortcutTipHidden") private var hidden = false
+    private let instructions: String
+
+    public init(_ instructions: String) { self.instructions = instructions }
+
+    public var body: some View {
+        if !hidden {
+            DisclosureGroup("Start faster next time") {
+                Text(instructions)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+                Button("Got it") { hidden = true }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+            }
+            .font(.footnote)
+            .tint(.primary)
+        }
+    }
+}
+
+/// Keep short screens centered. Allow vertical scrolling when type or the
+/// keyboard makes the content taller than the available space.
+public struct KitAdaptiveScreen<Content: View>: View {
+    private let content: Content
+
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    public var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
+/// Geometry in a 100 × 100 square. The floating seed is repeated across
+/// the set. Use large negative spaces that survive tinted, thumbnail icons.
+public struct KitEmblem: View {
+    let name: String
+
+    public init(name: String) { self.name = name }
+
+    public var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 100, y: size.height / 100)
+            let ink = GraphicsContext.Shading.color(.white)
+            func seed(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: ink)
+            }
+            func line(_ points: [(CGFloat, CGFloat)], _ width: CGFloat = 8) {
+                var path = Path()
+                path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+                context.stroke(
+                    path, with: ink, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            }
+            func curve(
+                _ x: CGFloat, _ y: CGFloat, _ a: CGFloat, _ b: CGFloat,
+                _ c: CGFloat, _ d: CGFloat, _ u: CGFloat, _ v: CGFloat, _ width: CGFloat = 8
+            ) {
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: y))
+                path.addCurve(
+                    to: CGPoint(x: u, y: v), control1: CGPoint(x: a, y: b),
+                    control2: CGPoint(x: c, y: d))
+                context.stroke(path, with: ink, style: StrokeStyle(lineWidth: width, lineCap: .round))
+            }
+            switch name {
+            case "catch":  // A voice lands in a cupped hand.
+                curve(12, 49, 20, 95, 79, 96, 88, 49, 10)
+                line([(34, 36), (34, 47)])
+                line([(50, 16), (50, 57)], 10)
+                line([(66, 28), (66, 44)])
+            case "hold":  // A seed tied in a loop.
+                seed(51, 33, 12)
+                curve(19, 36, 12, 88, 87, 30, 77, 73, 10)
+                curve(82, 31, 90, 76, 23, 44, 26, 80, 10)
+            case "ramp":  // A marble coming to a stop.
+                curve(16, 29, 33, 28, 29, 74, 67, 74, 10)
+                line([(82, 29), (82, 74)], 10)
+                seed(55, 37, 12)
+            case "runway":  // A lane converging on a rising sun.
+                seed(50, 24, 12)
+                line([(37, 45), (17, 77)], 10)
+                line([(63, 45), (83, 77)], 10)
+                line([(50, 52), (50, 57)], 5)
+                line([(50, 73), (50, 82)], 7)
+            case "actual":  // Two nested measures with different end points.
+                curve(17, 54, 15, 11, 77, 6, 83, 48, 9)
+                curve(17, 54, 20, 83, 52, 92, 72, 72, 9)
+                curve(35, 51, 35, 32, 63, 29, 65, 50, 8)
+                seed(49, 60, 8)
+            case "sweep":  // Three loose ends swept into one.
+                seed(22, 25, 7)
+                seed(20, 47, 7)
+                seed(40, 36, 7)
+                curve(17, 66, 65, 80, 77, 35, 79, 22, 9)
+                curve(37, 82, 63, 82, 79, 63, 84, 48, 8)
+            case "snap":  // A folded corner with an ink stroke.
+                line([(30, 79), (19, 26), (70, 16), (80, 57), (61, 76), (30, 82)])
+                line([(58, 75), (54, 56), (76, 51)], 7)
+                line([(36, 42), (57, 38)], 7)
+            case "faces":  // Two people sharing a smile.
+                seed(31, 33, 13)
+                seed(69, 33, 13)
+                curve(14, 55, 21, 85, 47, 84, 56, 59, 9)
+                curve(44, 59, 53, 84, 79, 85, 86, 55, 9)
+            default: break
+            }
+        }
     }
 }
