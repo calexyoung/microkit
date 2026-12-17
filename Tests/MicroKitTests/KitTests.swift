@@ -8,6 +8,29 @@ import MicroKit
 /// eye in each app; these by test. (Catch carries a copy of the kit and of
 /// these tests — see MicrotoolsKit.swift.)
 final class KitTests: XCTestCase {
+    func testComfortDefaultsPreserveFeedbackAndSystemPreferences() {
+        let standard = Kit.Comfort()
+        XCTAssertTrue(standard.haptics)
+        XCTAssertFalse(standard.largeControls)
+        XCTAssertFalse(standard.reduceMotion)
+        XCTAssertFalse(standard.strongerContrast)
+        let system = Kit.Comfort(systemReduceMotion: true, systemContrast: true)
+        XCTAssertTrue(system.reduceMotion)
+        XCTAssertTrue(system.strongerContrast)
+        XCTAssertFalse(system.quiet)
+    }
+
+    func testQuietModeAndTactileFeedbackAreIndependent() {
+        let quiet = Kit.Comfort(quiet: true, largeControls: true)
+        XCTAssertTrue(quiet.reduceMotion)
+        XCTAssertTrue(quiet.strongerContrast)
+        XCTAssertTrue(quiet.largeControls)
+        XCTAssertTrue(quiet.haptics)
+        let silent = Kit.Comfort(haptics: false)
+        XCTAssertFalse(silent.haptics)
+        XCTAssertFalse(silent.reduceMotion)
+    }
+
     @MainActor
     func testPublicSurfaceIsConstructibleFromOutsideTheModule() {
         // Compiles only if every initialiser an app calls is public.
@@ -18,6 +41,8 @@ final class KitTests: XCTestCase {
         _ = KitChip("lunch", isSelected: true) {}
         _ = KitPill(text: "Deleted", symbol: "trash", actionTitle: "Undo") {}
         _ = KitGear {}
+        _ = KitAccessLink(phrase: "Open test", shortcut: "Choose Test", quickAccess: "Open Test")
+        _ = KitAccessGear(phrase: "Open test", shortcut: "Choose Test", quickAccess: "Open Test")
         _ = Kit.Identity(name: "Test", hue: .teal, mark: "circle")
         _ = (KitMainButtonStyle(), KitSecondaryButtonStyle(), KitQuietButtonStyle(isDestructive: true))
     }

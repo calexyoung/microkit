@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // ADHD Microtools — shared design kit.
 //
@@ -170,6 +173,142 @@ public enum Kit {
 
 // MARK: - Environment
 
+// Each app has its own defaults domain. Never override a system request
+// for less movement or stronger contrast.
+public extension Kit {
+    struct Comfort: Equatable, Sendable {
+        public let quiet: Bool
+        public let reduceMotion: Bool
+        public let strongerContrast: Bool
+        public let largeControls: Bool
+        public let haptics: Bool
+
+        public init(quiet: Bool = false, systemReduceMotion: Bool = false,
+                    systemContrast: Bool = false, largeControls: Bool = false,
+                    haptics: Bool = true) {
+            self.quiet = quiet
+            reduceMotion = quiet || systemReduceMotion
+            strongerContrast = quiet || systemContrast
+            self.largeControls = largeControls
+            self.haptics = haptics
+        }
+    }
+}
+
+private enum ComfortKey {
+    static let quiet = "littlecatches.quiet"
+    static let large = "littlecatches.largeControls"
+    static let haptics = "littlecatches.haptics"
+}
+
+public extension EnvironmentValues {
+    @Entry var kitComfort = Kit.Comfort()
+}
+
+private struct KitPreferences: ViewModifier {
+    @AppStorage(ComfortKey.quiet) private var quiet = false
+    @AppStorage(ComfortKey.large) private var large = false
+    @AppStorage(ComfortKey.haptics) private var haptics = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.environment(\.kitComfort, Kit.Comfort(
+            quiet: quiet, systemReduceMotion: reduceMotion, systemContrast: contrast == .increased,
+            largeControls: large, haptics: haptics
+        ))
+    }
+}
+
+/// Existing apps embed this in their Settings navigation stack.
+public struct KitAccessLink: View {
+    private let settings: KitAccessSettings
+
+    public init(phrase: String, shortcut: String, quickAccess: String, hasHaptics: Bool = true) {
+        settings = KitAccessSettings(phrase: phrase, shortcut: shortcut, quickAccess: quickAccess, hasHaptics: hasHaptics)
+    }
+
+    public var body: some View {
+        NavigationLink {
+            settings
+        } label: {
+            Label("Accessibility & shortcuts", systemImage: "accessibility")
+        }
+    }
+}
+
+/// Compact entry point for tools without a settings screen.
+public struct KitAccessGear: View {
+    @State private var presented = false
+    private let settings: KitAccessSettings
+
+    public init(phrase: String, shortcut: String, quickAccess: String) {
+        settings = KitAccessSettings(phrase: phrase, shortcut: shortcut, quickAccess: quickAccess)
+    }
+
+    public var body: some View {
+        KitGear { presented = true }
+            .sheet(isPresented: $presented) {
+                NavigationStack {
+                    settings.toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { presented = false }
+                        }
+                    }
+                }
+            }
+    }
+}
+
+public struct KitAccessSettings: View {
+    @AppStorage(ComfortKey.quiet) private var quiet = false
+    @AppStorage(ComfortKey.large) private var large = false
+    @AppStorage(ComfortKey.haptics) private var haptics = true
+    private let phrase: String
+    private let shortcut: String
+    private let quickAccess: String
+    private let hasHaptics: Bool
+
+    public init(phrase: String, shortcut: String, quickAccess: String, hasHaptics: Bool = true) {
+        self.phrase = phrase
+        self.shortcut = shortcut
+        self.quickAccess = quickAccess
+        self.hasHaptics = hasHaptics
+    }
+
+    public var body: some View {
+        Form {
+            Section {
+                Toggle("Quiet mode", isOn: $quiet)
+                    .accessibilityHint("Reduces motion and hides shortcut tips.")
+                Toggle("Larger controls", isOn: $large)
+                if hasHaptics {
+                    Toggle("Haptic feedback", isOn: $haptics)
+                        .accessibilityHint("Controls taps from this app. System alerts are unchanged.")
+                }
+            } footer: {
+                Text("Quiet mode reduces movement and hides tips. These choices apply only to this app. Your iPhone’s Reduce Motion and Increase Contrast settings still apply.")
+            }
+
+            Section("Siri & Shortcuts") {
+                Text("Say “Siri, \(phrase)”")
+                Text(shortcut)
+                if let url = URL(string: "shortcuts://") {
+                    Link("Open Shortcuts", destination: url)
+                }
+                DisclosureGroup("More ways to start") {
+                    Text(quickAccess)
+                    Text("If your iPhone has an Action button, go to Settings → Action Button, select Shortcut and choose your saved shortcut.")
+                }
+            }
+        }
+        .navigationTitle("Accessibility & shortcuts")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
 private struct KitIdentityKey: EnvironmentKey {
     static let defaultValue = Kit.Identity.placeholder
 }
@@ -185,7 +324,7 @@ public extension View {
     /// Tells the kit which app it is in. Set once, at the root. Sheets get
     /// their own environment, so pass it into those too.
     func kitIdentity(_ identity: Kit.Identity) -> some View {
-        environment(\.kitIdentity, identity)
+        environment(\.kitIdentity, identity).modifier(KitPreferences())
     }
 
     /// Sets text in one of the suite's type roles.
@@ -221,6 +360,7 @@ private extension View {
 
 /// The full-screen background. Give it the stage; it fades between them.
 public struct KitGround: View {
+    @Environment(\.kitComfort) private var comfort
     private let stage: Kit.Stage
     @Environment(\.kitIdentity) private var identity
 
@@ -234,9 +374,9 @@ public struct KitGround: View {
             startPoint: .top, endPoint: .bottom
         )
         .ignoresSafeArea()
-        // A colour fade is not motion in the Reduce Motion sense — nothing
-        // travels — so it runs either way.
-        .animation(.easeInOut(duration: 0.4), value: stage)
+        .overlay(Color.black.opacity(comfort.strongerContrast ? 0.46 : 0).ignoresSafeArea())
+        .animation(comfort.reduceMotion ? nil : .easeInOut(duration: 0.4), value: stage)
+        .accessibilityHidden(true)
     }
 }
 
@@ -245,6 +385,7 @@ public struct KitGround: View {
 /// The app's mark in a glowing disc of its hue. Breathes slowly while the
 /// app is waiting for you; perfectly still under Reduce Motion.
 public struct KitOrb: View {
+    @Environment(\.kitComfort) private var comfort
     private let diameter: CGFloat
     private let breathes: Bool
     private let markScale: CGFloat
@@ -269,7 +410,7 @@ public struct KitOrb: View {
 
     /// Re-evaluated on every render, so turning Reduce Motion on while the
     /// orb is on screen stills it.
-    private var isBreathing: Bool { breathes && !reduceMotion }
+    private var isBreathing: Bool { breathes && !reduceMotion && !comfort.quiet }
 
     public var body: some View {
         ZStack {
@@ -281,7 +422,7 @@ public struct KitOrb: View {
                         startRadius: 0, endRadius: diameter * 0.75
                     )
                 )
-                .shadow(color: identity.hue.opacity(0.7), radius: diameter * 0.28)
+                .shadow(color: identity.hue.opacity(comfort.quiet ? 0 : 0.7), radius: diameter * 0.28)
             if ["catch", "hold", "ramp", "runway", "actual", "sweep", "snap", "faces"].contains(
                 identity.name.lowercased())
             {
@@ -312,11 +453,13 @@ public struct KitOrb: View {
 /// still and the disc keeps its size — the pink ground and the clock
 /// already say "recording".
 public struct KitListening: View {
+    @Environment(\.kitComfort) private var comfort
     private let level: Float
     private let elapsed: TimeInterval
     private let hint: String
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { systemReduceMotion || comfort.quiet }
     @State private var pulse = false
 
     /// - Parameters:
@@ -375,6 +518,7 @@ public struct KitListening: View {
 /// a dark label. One per screen — if a second thing wants this style, one of
 /// them is not the main action.
 public struct KitMainButtonStyle: ButtonStyle {
+    @Environment(\.kitComfort) private var comfort
     @Environment(\.isEnabled) private var isEnabled
 
     public init() {}
@@ -385,7 +529,7 @@ public struct KitMainButtonStyle: ButtonStyle {
             .foregroundStyle(Kit.Palette.ink)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .frame(maxWidth: .infinity, minHeight: comfort.largeControls ? 42 : 28)
             .padding(.vertical, 15)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35)
@@ -397,6 +541,7 @@ public struct KitMainButtonStyle: ButtonStyle {
 /// "Extend"): as wide and as easy to hit as the main button, but outlined,
 /// so it never competes with it.
 public struct KitSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.kitComfort) private var comfort
     @Environment(\.isEnabled) private var isEnabled
 
     public init() {}
@@ -405,7 +550,9 @@ public struct KitSecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 24)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: comfort.largeControls ? 36 : 24)
             .padding(.vertical, 13)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -413,7 +560,7 @@ public struct KitSecondaryButtonStyle: ButtonStyle {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(.white.opacity(comfort.strongerContrast ? 0.9 : 0.35), lineWidth: 1)
             )
             .opacity(isEnabled ? 1 : 0.35)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -423,6 +570,7 @@ public struct KitSecondaryButtonStyle: ButtonStyle {
 /// A secondary action: quiet to look at, but still comfortably readable
 /// at arm's length and a full 44-point target to hit.
 public struct KitQuietButtonStyle: ButtonStyle {
+    @Environment(\.kitComfort) private var comfort
     private let isDestructive: Bool
     @Environment(\.isEnabled) private var isEnabled
 
@@ -434,8 +582,8 @@ public struct KitQuietButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.medium))
             .foregroundStyle(isDestructive ? Kit.Palette.failed : Color.primary)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.5 : 0.8) : 0.3)
-            .frame(minWidth: 44, minHeight: 44)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.5 : (comfort.strongerContrast ? 1 : 0.8)) : 0.3)
+            .frame(minWidth: 44, minHeight: comfort.largeControls ? 56 : 44)
             .contentShape(Rectangle())
     }
 }
@@ -479,6 +627,7 @@ public struct KitQuietRow<Content: View>: View {
 /// A one-word choice you can switch on or off — a label for a timer, a kind
 /// of task. Always optional: nothing in the suite makes you pick one.
 public struct KitChip: View {
+    @Environment(\.kitComfort) private var comfort
     private let title: String
     private let isSelected: Bool
     private let action: () -> Void
@@ -501,12 +650,12 @@ public struct KitChip: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .frame(minHeight: 36)
+                .frame(minHeight: comfort.largeControls ? 56 : 44)
                 .frame(maxWidth: .infinity)
                 .background(Capsule().fill(.white.opacity(isSelected ? 0.9 : 0.12)))
                 .foregroundStyle(isSelected ? Kit.Palette.ink : .white)
-                // 36 points to look at, 44 to hit.
-                .contentShape(Capsule().inset(by: -4))
+                .contentShape(Rectangle())
+                .overlay(Capsule().strokeBorder(.white.opacity(comfort.strongerContrast ? 0.85 : 0)))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -518,13 +667,14 @@ public struct KitChip: View {
 /// Says what just happened, briefly, and offers the way back when there is
 /// one. Every exit in every app ends in one of these.
 public struct KitPill: View {
+    @Environment(\.kitComfort) private var comfort
     public enum Kind: Equatable, Sendable {
         case done, failed, neutral
 
         public var fill: Color {
             switch self {
-            case .done: Kit.Palette.done.opacity(0.9)
-            case .failed: Kit.Palette.failed.opacity(0.85)
+            case .done: Color(red: 0.02, green: 0.40, blue: 0.21)
+            case .failed: Color(red: 0.66, green: 0.11, blue: 0.14)
             case .neutral: Color(white: 0.18).opacity(0.95)
             }
         }
@@ -539,6 +689,7 @@ public struct KitPill: View {
     }
 
     private let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let kind: Kind
     private let symbol: String?
     private let actionTitle: String?
@@ -564,23 +715,27 @@ public struct KitPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: 10) {
+        let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6))
+                                                 : AnyLayout(HStackLayout(spacing: 10))
+        stack {
             if let name = symbol ?? kind.symbol {
                 Image(systemName: name)
                     .font(.body.weight(.semibold))
+                    .accessibilityHidden(true)
             }
             Text(text)
                 .font(.footnote.weight(.medium))
-                .lineLimit(2)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.middle)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .font(.footnote.weight(.bold))
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 32)
+                    .frame(minHeight: comfort.largeControls ? 56 : 44)
                     .background(Capsule().fill(.white.opacity(0.22)))
-                    .contentShape(Capsule().inset(by: -6))
+                    .contentShape(Rectangle())
             }
         }
         .foregroundStyle(.white)
@@ -588,11 +743,18 @@ public struct KitPill: View {
         .padding(.trailing, action == nil ? 14 : 8)
         .padding(.vertical, action == nil ? 10 : 6)
         .background(
-            Capsule()
-                .fill(kind.fill)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(comfort.strongerContrast ? Color(white: 0.12) : kind.fill)
                 .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
         )
         .accessibilityElement(children: .contain)
+        #if os(iOS)
+        .onChange(of: text, initial: true) { _, message in
+            if UIAccessibility.isVoiceOverRunning {
+                AccessibilityNotification.Announcement(message).post()
+            }
+        }
+        #endif
     }
 }
 
@@ -608,6 +770,7 @@ public extension AnyTransition {
 
 /// Settings: the same icon, in the same corner, in every app.
 public struct KitGear: View {
+    @Environment(\.kitComfort) private var comfort
     private let action: () -> Void
 
     public init(action: @escaping () -> Void) {
@@ -617,9 +780,9 @@ public struct KitGear: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: "gearshape.fill")
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(width: 44, height: 44)
+                .font(.system(size: comfort.largeControls ? 26 : 21, weight: .semibold))
+                .foregroundStyle(.white.opacity(comfort.strongerContrast ? 1 : 0.8))
+                .frame(width: comfort.largeControls ? 52 : 44, height: comfort.largeControls ? 52 : 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Settings")
@@ -628,13 +791,14 @@ public struct KitGear: View {
 
 /// Include only after a useful result. Each app has its own defaults domain.
 public struct KitShortcutTip: View {
+    @Environment(\.kitComfort) private var comfort
     @AppStorage("littlecatches.shortcutTipHidden") private var hidden = false
     private let instructions: String
 
     public init(_ instructions: String) { self.instructions = instructions }
 
     public var body: some View {
-        if !hidden {
+        if !hidden && !comfort.quiet {
             DisclosureGroup("Start faster next time") {
                 Text(instructions)
                     .fixedSize(horizontal: false, vertical: true)
