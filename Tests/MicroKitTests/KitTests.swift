@@ -41,6 +41,8 @@ final class KitTests: XCTestCase {
         _ = KitChip("lunch", isSelected: true) {}
         _ = KitPill(text: "Deleted", symbol: "trash", actionTitle: "Undo") {}
         _ = KitGear {}
+        _ = KitGuideLinks(name: "Sample", firstStep: "Start", recovery: "Retry",
+                          data: "Local", sharing: "Optional", removal: "Delete")
         _ = KitAccessLink(phrase: "Open test", shortcut: "Choose Test", quickAccess: "Open Test")
         _ = KitAccessGear(phrase: "Open test", shortcut: "Choose Test", quickAccess: "Open Test")
         _ = Kit.Identity(name: "Test", hue: .teal, mark: "circle")

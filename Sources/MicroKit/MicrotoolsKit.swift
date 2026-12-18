@@ -237,13 +237,79 @@ public struct KitAccessLink: View {
     }
 }
 
+/// Both destinations are bundled. Help and the full policy work offline,
+/// even when the public website is unavailable.
+public struct KitGuideLinks: View {
+    private let name: String
+    private let firstStep: String
+    private let recovery: String
+    private let data: String
+    private let sharing: String
+    private let removal: String
+
+    public init(name: String, firstStep: String, recovery: String, data: String,
+                sharing: String, removal: String) {
+        self.name = name
+        self.firstStep = firstStep
+        self.recovery = recovery
+        self.data = data
+        self.sharing = sharing
+        self.removal = removal
+    }
+
+    private var contact: some View {
+        Section("Contact") {
+            Text("Include the app version and steps to repeat the problem. Leave out personal notes, recordings and screenshots with private information.")
+            if let url = URL(string: "mailto:hello@littlecatches.com") {
+                Link("hello@littlecatches.com", destination: url)
+                    .foregroundStyle(.primary)
+                    .underline()
+                    .textSelection(.enabled)
+            }
+            let info = Bundle.main.infoDictionary
+            let version = info?["CFBundleShortVersionString"] as? String ?? "–"
+            let build = info?["CFBundleVersion"] as? String ?? "–"
+            Text("\(name) \(version) (\(build))").textSelection(.enabled)
+        }
+    }
+
+    public var body: some View {
+        NavigationLink {
+            List {
+                Section("Try it") { Text(firstStep) }
+                Section("If you get stuck") { Text(recovery) }
+                contact
+            }
+            .navigationTitle("Quick help")
+        } label: {
+            Label("Quick help", systemImage: "questionmark.circle")
+        }
+        NavigationLink {
+            List {
+                Section("What stays on your device") { Text(data) }
+                Section("Sharing and services") { Text(sharing) }
+                Section("Keeping and deleting data") { Text(removal) }
+                Section("Your choices") {
+                    Text("No Little Catches account is required. We don’t sell your data or include ads or analytics. Your device backups may include app data. You can change permissions in Settings. Removing local data won’t erase copies you shared.")
+                    Text("If you email support, we use your address and message to answer you. You can request deletion by email.")
+                }
+                Section { Text("Little Catches · C. Alex Young · December 18, 2026") }
+                contact
+            }
+            .navigationTitle("Privacy policy")
+        } label: {
+            Label("Privacy policy", systemImage: "hand.raised")
+        }
+    }
+}
+
 /// Compact entry point for tools without a settings screen.
 public struct KitAccessGear: View {
     @State private var presented = false
     private let settings: KitAccessSettings
 
-    public init(phrase: String, shortcut: String, quickAccess: String) {
-        settings = KitAccessSettings(phrase: phrase, shortcut: shortcut, quickAccess: quickAccess)
+    public init(phrase: String, shortcut: String, quickAccess: String, guide: KitGuideLinks? = nil) {
+        settings = KitAccessSettings(phrase: phrase, shortcut: shortcut, quickAccess: quickAccess, guide: guide)
     }
 
     public var body: some View {
@@ -268,8 +334,10 @@ public struct KitAccessSettings: View {
     private let shortcut: String
     private let quickAccess: String
     private let hasHaptics: Bool
+    private let guide: KitGuideLinks?
 
-    public init(phrase: String, shortcut: String, quickAccess: String, hasHaptics: Bool = true) {
+    public init(phrase: String, shortcut: String, quickAccess: String, hasHaptics: Bool = true, guide: KitGuideLinks? = nil) {
+        self.guide = guide
         self.phrase = phrase
         self.shortcut = shortcut
         self.quickAccess = quickAccess
@@ -289,6 +357,8 @@ public struct KitAccessSettings: View {
             } footer: {
                 Text("Quiet mode reduces movement and hides tips. These choices apply only to this app. Your iPhone’s Reduce Motion and Increase Contrast settings still apply.")
             }
+
+            if let guide { Section { guide } }
 
             Section("Siri & Shortcuts") {
                 Text("Say “Siri, \(phrase)”")
